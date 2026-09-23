@@ -363,7 +363,24 @@ class RaceResultFetcher {
       }
     }
 
-    return RaceMetaInfo(raceName: raceName, raceDateLabel: raceDateLabel);
+    return RaceMetaInfo(
+      raceName: raceName,
+      raceDateLabel: raceDateLabel,
+      postTime: parsePostTime(html),
+    );
+  }
+
+  /// db.netkeiba の「発走 : 17:40」（地方・中央とも racedata 内）
+  static String? parsePostTime(String html) {
+    final match = RegExp(
+      r'発走\s*[:：]\s*(\d{1,2})\s*:\s*(\d{2})',
+    ).firstMatch(html);
+    if (match == null) return null;
+    final h = int.tryParse(match.group(1)!);
+    final m = int.tryParse(match.group(2)!);
+    if (h == null || m == null) return null;
+    if (h > 23 || m > 59) return null;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
 
   /// `race_table_01` から馬番・枠番・馬名・返還対象を読む

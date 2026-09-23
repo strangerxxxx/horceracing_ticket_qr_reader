@@ -156,6 +156,27 @@ void main() {
     expect(result.raceDateLabel, '2025年5月4日');
   });
 
+  test('parseHtml reads 発走 from db.netkeiba racedata', () {
+    const html = '''
+<div class="data_intro">
+<dl class="racedata fc">
+<dt>8 R</dt>
+<dd><h1>パンジー賞</h1>
+<p><span>ダ右1400m&nbsp;/&nbsp;発走 : 17:40</span></p>
+</dd>
+</dl>
+<p class="smalltxt">2021年03月20日 23回佐賀1日目</p>
+</div>
+''';
+    final result = RaceResultFetcher.parseHtml(
+      html,
+      'https://db.netkeiba.com/race/202155032008',
+    );
+    expect(result.raceName, 'パンジー賞');
+    expect(result.raceDateLabel, '2021年3月20日');
+    expect(result.postTime, '17:40');
+  });
+
   test('checkPurchase detects win and loss', () {
     final race = RaceResultFetcher.parseHtml(
       sampleHtml,
