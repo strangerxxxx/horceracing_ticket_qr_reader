@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'a11y_widgets.dart';
 import 'app_theme.dart';
+import 'device_capabilities.dart';
 import 'history_page.dart';
 import 'image_ticket_reader.dart';
 import 'paste_ticket_page.dart';
@@ -165,14 +166,15 @@ class _MyHomePageState extends State<MyHomePage> {
             onPressed: () => Navigator.pop(context, false),
             child: const Text('閉じる'),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('設定を開く'),
-          ),
+          if (DeviceCapabilities.canOpenAppSettings)
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('設定を開く'),
+            ),
         ],
       ),
     );
-    if (open == true) {
+    if (open == true && DeviceCapabilities.canOpenAppSettings) {
       await AppSettings.openAppSettings();
     }
   }
@@ -275,56 +277,36 @@ class _MyHomePageState extends State<MyHomePage> {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: Semantics(
-                    button: true,
+                if (DeviceCapabilities.hasCamera)
+                  _HomeActionButton(
+                    icon: Icons.qr_code_scanner,
                     label: 'QRコード読み取り',
                     hint:
                         'カメラで馬券のQRコード2枚を読み取ります。画面内で続けて読むに切り替えられます',
-                    child: ElevatedButton.icon(
-                      onPressed: _openQRScanner,
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('QRコード読み取り'),
-                    ),
+                    onPressed: _openQRScanner,
                   ),
+                _HomeActionButton(
+                  icon: Icons.photo_library_outlined,
+                  label: '画像から読み取り',
+                  hint: DeviceCapabilities.usesFilePickerForImages
+                      ? '画像ファイルを選んで馬券のQRコードを読み取ります。長押しで複数選択できます'
+                      : 'タップで1枚、長押しで複数の画像を選べます',
+                  onPressed: _readingImages
+                      ? null
+                      : () => _pickFromImages(multiple: false),
+                  onLongPress: _readingImages
+                      ? null
+                      : () => _pickFromImages(multiple: true),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    label: '画像から読み取り',
-                    hint: 'タップで1枚、長押しで複数の画像を選べます',
-                    child: ElevatedButton.icon(
-                      onPressed: _readingImages
-                          ? null
-                          : () => _pickFromImages(multiple: false),
-                      onLongPress: _readingImages
-                          ? null
-                          : () => _pickFromImages(multiple: true),
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('画像から読み取り'),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Semantics(
-                  button: true,
-                  label: '文字列を貼り付けて解析',
+                _HomeActionButton(
+                  icon: Icons.content_paste,
+                  label: '文字列を貼り付け',
                   hint: 'QRの生データを貼り付けて馬券内容を解析します',
-                  child: Tooltip(
-                    message: '文字列を貼り付けて解析',
-                    child: ElevatedButton(
-                      onPressed: _openPasteTicket,
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Icon(Icons.content_paste),
-                    ),
-                  ),
+                  onPressed: _openPasteTicket,
                 ),
               ],
             ),
@@ -338,13 +320,18 @@ class _MyHomePageState extends State<MyHomePage> {
                         onDataUpdated: (updated) {
                           setState(() => parsedResult = updated);
                         },
-                        onRescan: _openQRScanner,
+                        onRescan: DeviceCapabilities.hasCamera
+                            ? _openQRScanner
+                            : () => _pickFromImages(multiple: false),
                       )
                     : _HomeEmptyState(
-                        onScan: _openQRScanner,
+                        onScan: DeviceCapabilities.hasCamera
+                            ? _openQRScanner
+                            : null,
                         onPickImage: () => _pickFromImages(multiple: false),
                         onPickImagesMulti: () =>
                             _pickFromImages(multiple: true),
+                        onPaste: _openPasteTicket,
                       ),
               ),
             ),
@@ -355,20 +342,60 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 }
 
+class _HomeActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String hint;
+  final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
+
+  const _HomeActionButton({
+    required this.icon,
+    required this.label,
+    required this.hint,
+    required this.onPressed,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      hint: hint,
+      child: ElevatedButton.icon(
+        onPressed: onPressed,
+        onLongPress: onLongPress,
+        icon: Icon(icon),
+        label: Text(label),
+      ),
+    );
+  }
+}
+
 class _HomeEmptyState extends StatelessWidget {
-  final VoidCallback onScan;
+  final VoidCallback? onScan;
   final VoidCallback onPickImage;
   final VoidCallback onPickImagesMulti;
+  final VoidCallback onPaste;
 
   const _HomeEmptyState({
     required this.onScan,
     required this.onPickImage,
     required this.onPickImagesMulti,
+    required this.onPaste,
   });
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final guide = onScan == null
+        ? '馬券のQRコードは2枚あります。2枚が写った画像を選ぶか、'
+            'QRの生データを貼り付けて解析してください。'
+            '長押しで複数画像も選べます。'
+        : '馬券のQRコードは2枚あります。両方をカメラでかざすか、'
+            '2枚が写った画像を選んでください。長押しで複数画像も選べます。'
+            'クリップボードから文字列を貼り付けて解析することもできます。';
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -376,30 +403,40 @@ class _HomeEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             A11yStatusMessage(
-              '馬券のQRコードは2枚あります。両方をカメラでかざすか、'
-              '2枚が写った画像を選んでください。長押しで複数画像も選べます。'
-              '「画像から読み取り」右のクリップボードから文字列の貼り付け解析もできます。',
+              guide,
               style: TextStyle(color: muted, height: 1.5),
               liveRegion: true,
             ),
             const SizedBox(height: 16),
-            Semantics(
-              button: true,
-              label: 'カメラで読み取る',
-              hint: '馬券のQRコード2枚をカメラで読み取ります',
-              child: TextButton(
-                onPressed: onScan,
-                child: const Text('カメラで読み取る'),
+            if (onScan != null)
+              Semantics(
+                button: true,
+                label: 'カメラで読み取る',
+                hint: '馬券のQRコード2枚をカメラで読み取ります',
+                child: TextButton(
+                  onPressed: onScan,
+                  child: const Text('カメラで読み取る'),
+                ),
               ),
-            ),
             Semantics(
               button: true,
               label: '画像から読み取る',
-              hint: 'タップで1枚、長押しで複数の画像を選びます',
+              hint: DeviceCapabilities.usesFilePickerForImages
+                  ? '画像ファイルを選びます。長押しで複数選択できます'
+                  : 'タップで1枚、長押しで複数の画像を選びます',
               child: TextButton(
                 onPressed: onPickImage,
                 onLongPress: onPickImagesMulti,
                 child: const Text('画像から読み取る'),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: '文字列を貼り付けて解析',
+              hint: 'QRの生データを貼り付けて馬券内容を解析します',
+              child: TextButton(
+                onPressed: onPaste,
+                child: const Text('文字列を貼り付けて解析'),
               ),
             ),
             const SizedBox(height: 24),

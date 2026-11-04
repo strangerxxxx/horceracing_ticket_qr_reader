@@ -76,7 +76,7 @@ class _PasteTicketPageState extends State<PasteTicketPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'カメラで読んだQRの生データ（数字の並び）を貼り付けて解析できます。\n'
+                'QRの生データ（数字の並び）を貼り付けて解析できます。\n'
                 '・結合済みの1本、または\n'
                 '・2枚分を改行で区切った文字列\n'
                 'に対応しています。',

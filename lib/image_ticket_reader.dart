@@ -1,8 +1,11 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import 'device_capabilities.dart';
+import 'qr_image_decoder.dart';
 import 'ticket_qr_parse.dart';
 
 /// ギャラリー画像からの馬券読み取り結果
@@ -34,21 +37,47 @@ class ImageTicketReadResult {
 
 /// カメラを起動せず、ギャラリー画像だけから馬券QRを読む
 class ImageTicketReader {
+  static const _imageTypes = [
+    XTypeGroup(
+      label: 'images',
+      extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic'],
+      mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'],
+      uniformTypeIdentifiers: ['public.image'],
+    ),
+  ];
+
   /// 画像を選ぶ。キャンセルは空リスト、権限拒否は null。
   static Future<List<XFile>?> pickImages({required bool multiple}) async {
     if (kIsWeb) return const [];
 
-    final picker = ImagePicker();
     try {
-      if (multiple) {
-        return await picker.pickMultiImage();
+      if (DeviceCapabilities.usesFilePickerForImages) {
+        return await _pickDesktopImages(multiple: multiple);
       }
-      final one = await picker.pickImage(source: ImageSource.gallery);
-      return one == null ? const [] : [one];
+      return await _pickMobileImages(multiple: multiple);
     } on PlatformException catch (e) {
       if (_isPermissionDenied(e)) return null;
       rethrow;
     }
+  }
+
+  static Future<List<XFile>> _pickDesktopImages({required bool multiple}) async {
+    if (multiple) {
+      final files = await openFiles(acceptedTypeGroups: _imageTypes);
+      return [for (final file in files) XFile(file.path, name: file.name)];
+    }
+    final file = await openFile(acceptedTypeGroups: _imageTypes);
+    if (file == null) return const [];
+    return [XFile(file.path, name: file.name)];
+  }
+
+  static Future<List<XFile>> _pickMobileImages({required bool multiple}) async {
+    final picker = ImagePicker();
+    if (multiple) {
+      return await picker.pickMultiImage();
+    }
+    final one = await picker.pickImage(source: ImageSource.gallery);
+    return one == null ? const [] : [one];
   }
 
   /// [multiple] が true のときは複数画像選択（長押し用）
@@ -101,6 +130,21 @@ class ImageTicketReader {
   }
 
   static Future<List<String>> _extractQrValues(List<XFile> images) async {
+    if (DeviceCapabilities.canAnalyzeWithMobileScanner) {
+      try {
+        final found = await _extractWithMobileScanner(images);
+        if (found.length >= 2) return found;
+        return _mergeUnique(found, await _extractWithZxing(images));
+      } on Object {
+        return _extractWithZxing(images);
+      }
+    }
+    return _extractWithZxing(images);
+  }
+
+  static Future<List<String>> _extractWithMobileScanner(
+    List<XFile> images,
+  ) async {
     final controller = MobileScannerController(
       autoStart: false,
       formats: const [BarcodeFormat.qrCode],
@@ -128,6 +172,32 @@ class ImageTicketReader {
       await controller.dispose();
     }
     return found;
+  }
+
+  static Future<List<String>> _extractWithZxing(List<XFile> images) async {
+    final found = <String>[];
+    for (final image in images) {
+      final bytes = await image.readAsBytes();
+      for (final raw in QrImageDecoder.decodeBytes(bytes)) {
+        if (found.contains(raw)) continue;
+        found.add(raw);
+        debugPrint(
+          '[QR] zxing detected ${found.length} (${raw.length} chars): $raw',
+        );
+        if (found.length >= 2) return found;
+      }
+    }
+    return found;
+  }
+
+  static List<String> _mergeUnique(List<String> first, List<String> second) {
+    final merged = [...first];
+    for (final value in second) {
+      if (merged.contains(value)) continue;
+      merged.add(value);
+      if (merged.length >= 2) break;
+    }
+    return merged;
   }
 
   static bool _isPermissionDenied(PlatformException e) {

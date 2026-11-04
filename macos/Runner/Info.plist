@@ -30,5 +30,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>馬券のQRコードをカメラで読み取るために使用します</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>保存された画像から馬券のQRコードを読み取るために使用します</string>
 </dict>
 </plist>

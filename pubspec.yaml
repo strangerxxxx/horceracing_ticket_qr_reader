@@ -1,5 +1,5 @@
 name: horceracing_ticket_qr_reader
-description: "JRAの勝馬投票券のQRコードを読み取り、内容を表示するアプリです。"
+description: "JRA・地方競馬の勝馬投票券のQRコードを読み取り、内容を表示するアプリです。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
@@ -39,6 +39,9 @@ dependencies:
   mobile_scanner: ^7.4.0
   http: ^1.6.0
   image_picker: ^1.2.3
+  file_selector: ^1.0.3
+  image: ^4.5.4
+  zxing2: ^0.2.4
   archive: ^4.2.0
   charset: ^2.0.1
   app_settings: ^9.0.0

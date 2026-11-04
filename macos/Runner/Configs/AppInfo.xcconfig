@@ -5,7 +5,7 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = horceracing_ticket_qr_reader
+PRODUCT_NAME = 馬券QRリーダー
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = jp.strangerxxxx.horceracingTicketQrReader
