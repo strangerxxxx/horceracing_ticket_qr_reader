@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Material 3 テーマ（緑をシードに light / dark）
 abstract final class AppTheme {

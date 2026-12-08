@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horceracing_ticket_qr_reader/a11y_widgets.dart';
 import 'package:horceracing_ticket_qr_reader/device_capabilities.dart';
