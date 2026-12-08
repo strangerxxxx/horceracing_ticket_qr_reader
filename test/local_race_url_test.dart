@@ -75,6 +75,16 @@ void main() {
     );
   });
 
+  test('parseRoundDayFromHtmlBytes reads UTF-8 回/日目', () {
+    final bytes = utf8.encode(
+      '<p class="smalltxt">2017年10月18日 6回浦和3日目&nbsp;&nbsp;(別定)</p>',
+    );
+    final parsed = LocalRaceUrlResolver.parseRoundDayFromHtmlBytes(bytes);
+    expect(parsed, isNotNull);
+    expect(parsed!.$1, 6);
+    expect(parsed.$2, 3);
+  });
+
   test('parseRoundDayFromHtmlBytes reads EUC-JP 回/日目', () {
     // "20回帯広(ば)5日目" in EUC-JP, digits are ASCII
     final bytes = <int>[

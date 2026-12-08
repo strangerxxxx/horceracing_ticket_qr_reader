@@ -1,8 +1,7 @@
-import 'package:charset/charset.dart';
-
 import 'bet_type.dart';
 import 'http_fetch.dart';
 import 'jra_official_result_fetcher.dart';
+import 'netkeiba_html.dart';
 import 'netkeiba_urls.dart';
 import 'race_netkeiba_result_parser.dart';
 import 'race_result.dart';
@@ -117,8 +116,8 @@ class RaceResultFetcher {
       );
     }
 
-    // netkeiba は EUC-JP。馬名表示のため正しくデコードする。
-    final html = const EucJPCodec(true).decode(response.bodyBytes);
+    // netkeiba はページにより UTF-8 / EUC-JP。
+    final html = NetkeibaHtml.decode(response.bodyBytes);
     return parseHtml(html, url);
   }
 

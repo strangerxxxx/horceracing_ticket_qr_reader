@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 
 import 'app_storage.dart';
 import 'http_fetch.dart';
+import 'netkeiba_html.dart';
 import 'parse_local.dart' show jyoCdDict;
 
 /// 地方競馬 URL 解決の結果
@@ -48,8 +49,13 @@ class LocalRaceResolveResult {
 class LocalRaceUrlResolver {
   static const _monthFetchConcurrency = 3;
 
-  /// EUC-JP: 回=0xB2F3 / 日目=0xC6FCCCDC
-  static final _roundDayPattern = RegExp(
+  /// UTF-8 / デコード済みテキスト向け。例: `6回浦和3日目`
+  static final _roundDayTextPattern = RegExp(
+    r'(\d+)\s*回[\s\S]{0,80}?(\d+)\s*日目',
+  );
+
+  /// EUC-JP 生バイト向け: 回=0xB2F3 / 日目=0xC6FCCCDC
+  static final _roundDayEucJpPattern = RegExp(
     '(\\d+)\xB2\xF3[\\x00-\\xFF]{0,60}?(\\d+)\xC6\xFC\xCC\xDC',
   );
 
@@ -396,26 +402,33 @@ class LocalRaceUrlResolver {
       );
     }
 
-    final latin1 = String.fromCharCodes(response.bodyBytes);
-    final match = _roundDayPattern.firstMatch(latin1);
-    if (match == null) return null;
-
-    final round = int.tryParse(match.group(1)!);
-    final day = int.tryParse(match.group(2)!);
-    if (round == null || day == null) return null;
+    final parsed = parseRoundDayFromHtmlBytes(response.bodyBytes);
+    if (parsed == null) return null;
 
     await cache.parent.create(recursive: true);
-    await cache.writeAsString('$round,$day', flush: true);
-    return (round, day);
+    await cache.writeAsString('${parsed.$1},${parsed.$2}', flush: true);
+    return parsed;
   }
 
-  /// テスト用: netkeiba HTML（EUC-JPバイト）から回・日目を読む。
+  /// テスト用: netkeiba HTML から回・日目を読む（UTF-8 / EUC-JP）。
   static (int, int)? parseRoundDayFromHtmlBytes(List<int> bodyBytes) {
+    try {
+      final text = NetkeibaHtml.decode(bodyBytes);
+      final textMatch = _roundDayTextPattern.firstMatch(text);
+      if (textMatch != null) {
+        final round = int.tryParse(textMatch.group(1)!);
+        final day = int.tryParse(textMatch.group(2)!);
+        if (round != null && day != null) return (round, day);
+      }
+    } on Object {
+      // バイト列パターンへフォールバック
+    }
+
     final latin1 = String.fromCharCodes(bodyBytes);
-    final match = _roundDayPattern.firstMatch(latin1);
-    if (match == null) return null;
-    final round = int.tryParse(match.group(1)!);
-    final day = int.tryParse(match.group(2)!);
+    final eucMatch = _roundDayEucJpPattern.firstMatch(latin1);
+    if (eucMatch == null) return null;
+    final round = int.tryParse(eucMatch.group(1)!);
+    final day = int.tryParse(eucMatch.group(2)!);
     if (round == null || day == null) return null;
     return (round, day);
   }
