@@ -17,7 +17,7 @@ class AppStorage {
       return Directory.current;
     }
 
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
       final path = await _channel.invokeMethod<String>('getStorageDirectory');
       if (path == null || path.isEmpty) {
         throw StateError(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 競馬の枠色（1〜8枠）
 class FrameStyle {

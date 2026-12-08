@@ -1,3 +1,6 @@
+@Tags(['live'])
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horceracing_ticket_qr_reader/http_fetch.dart';
 import 'package:horceracing_ticket_qr_reader/race_netkeiba_result_parser.dart';

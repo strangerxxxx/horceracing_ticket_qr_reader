@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// セクション見出し（スクリーンリーダーで見出しとして認識）
 class A11ySectionTitle extends StatelessWidget {

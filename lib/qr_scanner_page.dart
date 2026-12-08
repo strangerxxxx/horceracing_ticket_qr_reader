@@ -1,12 +1,14 @@
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'a11y_widgets.dart';
+import 'device_capabilities.dart';
+import 'image_ticket_reader.dart';
 import 'scan_history_entry.dart';
 import 'ticket_payout_checker.dart';
 import 'ticket_qr_parse.dart';
@@ -161,24 +163,19 @@ class _QRScannerPageState extends State<QRScannerPage> {
       return;
     }
 
-    final picker = ImagePicker();
-    late final List<XFile> images;
+    late final List<XFile>? picked;
     try {
-      if (multiple) {
-        images = await picker.pickMultiImage();
-      } else {
-        final one = await picker.pickImage(source: ImageSource.gallery);
-        images = one == null ? const [] : [one];
-      }
-    } on PlatformException catch (e) {
-      if (_isPermissionDenied(e)) {
-        await _showPermissionDeniedDialog(forPhotos: true);
-      } else {
-        _showMessage('画像を選択できませんでした');
-      }
+      picked = await ImageTicketReader.pickImages(multiple: multiple);
+    } on PlatformException {
+      _showMessage('画像を選択できませんでした');
       return;
     }
 
+    if (picked == null) {
+      await _showPermissionDeniedDialog(forPhotos: true);
+      return;
+    }
+    final images = picked;
     if (images.isEmpty || !mounted) return;
 
     // 画像選択は明示操作なので、直前馬券のブロックは解除する
@@ -229,16 +226,6 @@ class _QRScannerPageState extends State<QRScannerPage> {
     }
   }
 
-  bool _isPermissionDenied(PlatformException e) {
-    final code = e.code.toLowerCase();
-    final message = (e.message ?? '').toLowerCase();
-    return code.contains('permission') ||
-        code.contains('access') ||
-        message.contains('permission') ||
-        message.contains('denied') ||
-        message.contains('access');
-  }
-
   Future<void> _showPermissionDeniedDialog({required bool forPhotos}) async {
     if (!mounted) return;
     final title = forPhotos ? '写真へのアクセス' : 'カメラへのアクセス';
@@ -256,15 +243,16 @@ class _QRScannerPageState extends State<QRScannerPage> {
             onPressed: () => Navigator.pop(context, false),
             child: const Text('閉じる'),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('設定を開く'),
-          ),
+          if (DeviceCapabilities.canOpenAppSettings)
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('設定を開く'),
+            ),
         ],
       ),
     );
 
-    if (open == true) {
+    if (open == true && DeviceCapabilities.canOpenAppSettings) {
       await AppSettings.openAppSettings();
     }
   }
@@ -504,7 +492,7 @@ class _QRScannerPageState extends State<QRScannerPage> {
                 style: TextStyle(color: Colors.white70),
               ),
               const SizedBox(height: 24),
-              if (denied)
+              if (denied && DeviceCapabilities.canOpenAppSettings)
                 FilledButton(
                   onPressed: () => AppSettings.openAppSettings(),
                   child: const Text('設定を開く'),

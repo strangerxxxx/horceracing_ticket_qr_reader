@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 
 /// Opens a URL in an external browser without depending on url_launcher.
 ///
-/// Android / iOS use a MethodChannel so the app stays Built-in Kotlin compatible.
-/// Desktop uses the platform's default URL opener.
+/// Android / iOS / macOS use a MethodChannel so sandbox and Built-in Kotlin
+/// remain compatible. Other desktops use the platform's default URL opener.
 Future<bool> openExternalUrl(String url) async {
   final uri = Uri.tryParse(url);
   if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
@@ -17,7 +17,7 @@ Future<bool> openExternalUrl(String url) async {
     return false;
   }
 
-  if (Platform.isAndroid || Platform.isIOS) {
+  if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
     const channel = MethodChannel('horceracing_ticket_qr_reader/url');
     final opened = await channel.invokeMethod<bool>('launchUrl', {'url': url});
     return opened ?? false;
@@ -25,11 +25,6 @@ Future<bool> openExternalUrl(String url) async {
 
   if (Platform.isWindows) {
     final result = await Process.run('cmd', ['/c', 'start', '', url]);
-    return result.exitCode == 0;
-  }
-
-  if (Platform.isMacOS) {
-    final result = await Process.run('open', [url]);
     return result.exitCode == 0;
   }
 

@@ -40,6 +40,7 @@ void main() {
       fieldSize: 16,
       raceName: 'テストS',
       raceDateLabel: '2026年5月2日',
+      postTime: '15:40',
     );
   }
 
@@ -53,6 +54,18 @@ void main() {
     expect(restored.horseNamesByNumber[1], 'テスト馬');
     expect(restored.frameByHorseNumber[1], 1);
     expect(restored.payoutsFor('単勝').single.payoutPer100Yen, 350);
+  });
+
+  test('result without post time is not kept as a long-term cache', () async {
+    final stored = RaceResult(
+      url: 'https://db.netkeiba.com/race/202155032008',
+      payoutsByBetType: const {},
+      hasResults: true,
+      raceName: 'パンジー賞',
+      layoutRecognized: true,
+    );
+    await RaceResultCache.write(stored.url, stored);
+    expect(await RaceResultCache.read(stored.url), isNull);
   });
 
   test('cache hit returns stored result with payouts', () async {
