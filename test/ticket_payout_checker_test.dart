@@ -291,6 +291,25 @@ void main() {
     expect(result.hasResults, isFalse);
   });
 
+  test('parseHtml ignores dummy db pages dated 1970-01-01', () {
+    const html = '''
+<html><body>
+<div class="data_intro">
+<dl class="racedata fc"><dd><h1></h1></dd></dl>
+<p class="smalltxt">1970年01月01日 &nbsp;&nbsp;&nbsp;</p>
+</div>
+</body></html>
+''';
+    final result = RaceResultFetcher.parseHtml(
+      html,
+      'https://db.netkeiba.com/race/202606050801',
+    );
+    expect(result.hasResults, isFalse);
+    expect(result.layoutRecognized, isTrue);
+    expect(result.raceDateLabel, isNull);
+    expect(result.raceName, isNull);
+  });
+
   test('checkPurchase refunds combinations that include cancelled horses', () {
     final race = RaceResult(
       url: 'https://db.netkeiba.com/race/202445070310',

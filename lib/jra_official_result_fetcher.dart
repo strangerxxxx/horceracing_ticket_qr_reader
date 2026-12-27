@@ -188,9 +188,9 @@ class JraOfficialResultFetcher {
 
       final entries = <PayoutEntry>[];
       final linePattern = RegExp(
-        r'<div class="line">\s*'
-        r'<div class="num">([^<]*)</div>\s*'
-        r'<div class="yen">([\s\S]*?)</div>',
+        r'<div class="line"[^>]*>\s*'
+        r'<div class="num"[^>]*>([^<]*)</div>\s*'
+        r'<div class="yen"[^>]*>([\s\S]*?)</div>',
         caseSensitive: false,
       );
 

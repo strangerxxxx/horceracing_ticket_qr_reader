@@ -105,4 +105,40 @@ void main() {
     expect(result.payoutsFor('三連単').single.combinationKey, '5>2>4');
     expect(result.payoutsFor('三連単').single.payoutPer100Yen, 2190);
   });
+
+  test('parsePayouts reads aria attributes on current JRA markup', () {
+    const html = '''
+<div class="refund_area mt30">
+<ul>
+<li class="win">
+  <dl>
+    <dt aria-hidden="true">単勝</dt>
+    <dd>
+    <div class="line" aria-label="単勝、14番、860円、5番人気">
+          <div class="num" aria-hidden="true">14</div>
+          <div class="yen" aria-hidden="true">860<span class="unit">円</span></div>
+        </div>
+      </dd>
+  </dl>
+</li>
+<li class="umaren">
+  <dl>
+    <dt aria-hidden="true">馬連</dt>
+    <dd>
+    <div class="line" aria-label="馬連、14番15番、1,920円、9番人気">
+          <div class="num" aria-hidden="true">14-15</div>
+          <div class="yen" aria-hidden="true">1,920<span class="unit">円</span></div>
+        </div>
+      </dd>
+  </dl>
+</li>
+</ul>
+</div>
+''';
+    final payouts = JraOfficialResultFetcher.parsePayouts(html);
+    expect(payouts['単勝']!.single.combinationKey, '14');
+    expect(payouts['単勝']!.single.payoutPer100Yen, 860);
+    expect(payouts['馬連']!.single.combinationKey, '14-15');
+    expect(payouts['馬連']!.single.payoutPer100Yen, 1920);
+  });
 }

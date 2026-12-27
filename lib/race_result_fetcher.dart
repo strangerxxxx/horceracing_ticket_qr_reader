@@ -71,31 +71,45 @@ class RaceResultFetcher {
       dbError = e;
     }
 
+    // 当日など DB 未掲載のときは race/nar.netkeiba の結果ページを使う
+    RaceResult? liveResult;
+    try {
+      liveResult = await _fetchNetkeibaResultPage(url);
+      if (liveResult != null && liveResult.hasResults) {
+        final merged = _mergePreferringResults(dbResult, liveResult);
+        final enriched = await _enrichRefunds(merged, raceIdFromUrl: url);
+        await _cacheQuietly(url, enriched);
+        return enriched;
+      }
+    } catch (_) {
+      // 結果ページ失敗時は JRA 公式または DB 結果へ進む
+    }
+
     final raceId = NetkeibaUrls.raceIdFromDbUrl(url);
+    RaceResult? jraResult;
     if (raceId != null && NetkeibaUrls.isJraRaceId(raceId)) {
       try {
-        final jra = await JraOfficialResultFetcher.fetchByRaceId(
+        jraResult = await JraOfficialResultFetcher.fetchByRaceId(
           raceId,
           sourceUrl: url,
         );
-        if (jra.hasResults) {
-          final merged = _mergePreferringResults(dbResult, jra);
+        if (jraResult.hasResults) {
+          final merged = _mergePreferringResults(
+            liveResult ?? dbResult,
+            jraResult,
+          );
           final enriched = await _enrichRefunds(merged, raceIdFromUrl: url);
           await _cacheQuietly(url, enriched);
           return enriched;
         }
-        if (dbResult == null) {
-          final enriched = await _enrichRefunds(jra, raceIdFromUrl: url);
-          await _cacheQuietly(url, enriched);
-          return enriched;
-        }
       } catch (_) {
-        // JRA 失敗時は DB 結果（または DB エラー）に戻す
+        // JRA 失敗時は DB / 結果ページ（または DB エラー）に戻す
       }
     }
 
-    if (dbResult != null) {
-      final enriched = await _enrichRefunds(dbResult, raceIdFromUrl: url);
+    final fallback = _firstRecognized(liveResult, jraResult, dbResult);
+    if (fallback != null) {
+      final enriched = await _enrichRefunds(fallback, raceIdFromUrl: url);
       await _cacheQuietly(url, enriched);
       return enriched;
     }
@@ -119,6 +133,46 @@ class RaceResultFetcher {
     // netkeiba はページにより UTF-8 / EUC-JP。
     final html = NetkeibaHtml.decode(response.bodyBytes);
     return parseHtml(html, url);
+  }
+
+  /// race.netkeiba / nar.netkeiba の結果ページ。DB 未掲載の当日結果向け。
+  static Future<RaceResult?> _fetchNetkeibaResultPage(String dbUrl) async {
+    final raceId = NetkeibaUrls.raceIdFromDbUrl(dbUrl);
+    if (raceId == null) return null;
+    final year = NetkeibaUrls.westernYearFromRaceId(raceId);
+    if (year == null) return null;
+
+    final String? resultUrl;
+    if (NetkeibaUrls.isJraRaceId(raceId) && year >= 2008) {
+      resultUrl = NetkeibaUrls.jraResultUrl(raceId);
+    } else if (!NetkeibaUrls.isJraRaceId(raceId) && year >= 2016) {
+      resultUrl = NetkeibaUrls.narResultUrl(raceId);
+    } else {
+      resultUrl = null;
+    }
+    if (resultUrl == null) return null;
+
+    final response = await HttpFetch.get(Uri.parse(resultUrl));
+    if (response.statusCode != 200) return null;
+    final html = NetkeibaHtml.decode(response.bodyBytes);
+    return RaceNetkeibaResultParser.parseHtml(html, dbUrl);
+  }
+
+  static RaceResult? _firstRecognized(
+    RaceResult? live,
+    RaceResult? jra,
+    RaceResult? db,
+  ) {
+    for (final result in [live, jra, db]) {
+      if (result == null) continue;
+      if (result.layoutRecognized ||
+          result.hasResults ||
+          result.horseNamesByNumber.isNotEmpty ||
+          (result.raceName != null && result.raceName!.isNotEmpty)) {
+        return result;
+      }
+    }
+    return live ?? jra ?? db;
   }
 
   /// DB にメタだけあり JRA に払戻がある場合など、双方を補完する
@@ -245,7 +299,10 @@ class RaceResultFetcher {
       caseSensitive: false,
     ).firstMatch(html);
     final hasPayBlock = payBlockMatch != null;
-    final layoutRecognized = hasTable || hasMeta || hasPayBlock;
+    final looksLikeDbRacePage = html.contains('class="racedata') ||
+        html.contains('class="smalltxt"');
+    final layoutRecognized =
+        hasTable || hasMeta || hasPayBlock || looksLikeDbRacePage;
 
     if (!hasPayBlock) {
       return RaceResult(
@@ -358,7 +415,10 @@ class RaceResultFetcher {
         final y = int.parse(dateMatch.group(1)!);
         final m = int.parse(dateMatch.group(2)!);
         final d = int.parse(dateMatch.group(3)!);
-        raceDateLabel = '$y年$m月$d日';
+        // DB 未掲載のダミーページは 1970年01月01日 になる
+        if (!(y == 1970 && m == 1 && d == 1)) {
+          raceDateLabel = '$y年$m月$d日';
+        }
       }
     }
 

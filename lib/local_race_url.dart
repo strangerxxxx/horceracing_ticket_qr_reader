@@ -389,25 +389,62 @@ class LocalRaceUrlResolver {
       }
     }
 
+    final westernYear = int.parse(yyyymmdd.substring(0, 4));
     final url = buildUrl(
-      westernYear: int.parse(yyyymmdd.substring(0, 4)),
+      westernYear: westernYear,
       jyoCd: jyoCd,
       monthDay: yyyymmdd.substring(4, 8),
       race: 1,
     );
-    final response = await HttpFetch.get(Uri.parse(url));
-    if (response.statusCode != 200) {
-      throw HttpFetchException(
-        '開催日の照会に失敗しました（HTTP ${response.statusCode}）',
-      );
+
+    (int, int)? parsed;
+    HttpFetchException? dbError;
+    try {
+      final response = await HttpFetch.get(Uri.parse(url));
+      if (response.statusCode != 200) {
+        throw HttpFetchException(
+          '開催日の照会に失敗しました（HTTP ${response.statusCode}）',
+        );
+      }
+      parsed = parseRoundDayFromHtmlBytes(response.bodyBytes);
+    } on HttpFetchException catch (e) {
+      dbError = e;
     }
 
-    final parsed = parseRoundDayFromHtmlBytes(response.bodyBytes);
-    if (parsed == null) return null;
+    // 当日など DB 未掲載のときは nar.netkeiba の出馬表・結果から回/日目を読む
+    if (parsed == null && westernYear >= 2016) {
+      parsed = await _roundDayFromNar(yyyymmdd, jyoCd);
+    }
+
+    if (parsed == null) {
+      if (dbError != null) throw dbError;
+      return null;
+    }
 
     await cache.parent.create(recursive: true);
     await cache.writeAsString('${parsed.$1},${parsed.$2}', flush: true);
     return parsed;
+  }
+
+  static Future<(int, int)?> _roundDayFromNar(
+    String yyyymmdd,
+    String jyoCd,
+  ) async {
+    final raceId =
+        '${yyyymmdd.substring(0, 4)}$jyoCd${yyyymmdd.substring(4, 8)}01';
+    for (final path in ['result.html', 'shutuba.html']) {
+      try {
+        final response = await HttpFetch.get(
+          Uri.parse('https://nar.netkeiba.com/race/$path?race_id=$raceId'),
+        );
+        if (response.statusCode != 200) continue;
+        final parsed = parseRoundDayFromHtmlBytes(response.bodyBytes);
+        if (parsed != null) return parsed;
+      } on HttpFetchException {
+        // 次のページを試す
+      }
+    }
+    return null;
   }
 
   /// テスト用: netkeiba HTML から回・日目を読む（UTF-8 / EUC-JP）。

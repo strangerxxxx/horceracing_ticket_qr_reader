@@ -85,6 +85,21 @@ void main() {
     expect(parsed.$2, 3);
   });
 
+  test('parseRoundDayFromHtmlBytes reads nar.netkeiba RaceData02', () {
+    final bytes = utf8.encode('''
+<div class="RaceData02">
+<span>10回</span>
+<span>水沢</span>
+<span>2日目</span>
+<span>サラ系一般 C2</span>
+</div>
+''');
+    final parsed = LocalRaceUrlResolver.parseRoundDayFromHtmlBytes(bytes);
+    expect(parsed, isNotNull);
+    expect(parsed!.$1, 10);
+    expect(parsed.$2, 2);
+  });
+
   test('parseRoundDayFromHtmlBytes reads EUC-JP 回/日目', () {
     // "20回帯広(ば)5日目" in EUC-JP, digits are ASCII
     final bytes = <int>[
