@@ -19,6 +19,95 @@ class RaceNetkeibaResultParser {
     'Tan3': '三連単',
   };
 
+  /// 出馬表から枠番・馬番・馬名・取消を読む。結果未確定レース向け。
+  static ({
+    Map<int, String> horseNamesByNumber,
+    Map<int, int> frameByHorseNumber,
+    Set<int> refundedHorseNumbers,
+    int? fieldSize,
+  }) parseShutubaTable(String html) {
+    final names = <int, String>{};
+    final frames = <int, int>{};
+    final refunded = <int>{};
+
+    final rowPattern = RegExp(
+      r'<tr[^>]*class="[^"]*HorseList[^"]*"[^>]*>([\s\S]*?)</tr>',
+      caseSensitive: false,
+    );
+    for (final rowMatch in rowPattern.allMatches(html)) {
+      final full = rowMatch.group(0)!;
+      final row = rowMatch.group(1)!;
+      final uma = RegExp(
+        r'class="Umaban\d+[^"]*"[^>]*>\s*(\d+)\s*<',
+        caseSensitive: false,
+      ).firstMatch(row);
+      if (uma == null) continue;
+      final number = int.tryParse(uma.group(1)!);
+      if (number == null || number <= 0) continue;
+
+      final waku = RegExp(
+        r'class="Waku(\d+)',
+        caseSensitive: false,
+      ).firstMatch(row);
+      final frame = waku == null ? null : int.tryParse(waku.group(1)!);
+      if (frame != null && frame >= 1 && frame <= 8) {
+        frames[number] = frame;
+      }
+
+      final name = _parseShutubaHorseName(row);
+      if (name != null) names[number] = name;
+
+      if (_isShutubaRefundRow(full, row)) {
+        refunded.add(number);
+      }
+    }
+
+    final fieldSize =
+        names.isEmpty && frames.isEmpty
+            ? null
+            : [
+                ...names.keys,
+                ...frames.keys,
+              ].reduce((a, b) => a > b ? a : b);
+    return (
+      horseNamesByNumber: names,
+      frameByHorseNumber: frames,
+      refundedHorseNumbers: refunded,
+      fieldSize: fieldSize,
+    );
+  }
+
+  /// 出馬表の取消・除外。メモ削除ボタンの Cancel_Btn は対象外。
+  static bool _isShutubaRefundRow(String fullRow, String row) {
+    final trClass = RegExp(
+          r'^<tr[^>]*class="([^"]*)"',
+          caseSensitive: false,
+        ).firstMatch(fullRow)?.group(1) ??
+        '';
+    if (RegExp(
+      r'(^|\s)(Cancel|Torikeshi)(\s|$)',
+      caseSensitive: false,
+    ).hasMatch(trClass)) {
+      return true;
+    }
+    if (RegExp(r'Cancel_Txt', caseSensitive: false).hasMatch(row)) {
+      return true;
+    }
+    return row.contains('取消') || row.contains('除外');
+  }
+
+  static String? _parseShutubaHorseName(String row) {
+    final link = RegExp(
+      r'class="HorseName"[^>]*>\s*<a[^>]*>([^<]+)',
+      caseSensitive: false,
+    ).firstMatch(row);
+    if (link != null) {
+      final name = link.group(1)!.trim();
+      if (name.isNotEmpty) return name;
+    }
+    return _parseHorseName(row);
+  }
+
   /// 結果ページ全体を [RaceResult] にする。[url] はキャッシュキー（通常は DB URL）。
   static RaceResult parseHtml(String html, String url) {
     final table = parseRaceTable(html);

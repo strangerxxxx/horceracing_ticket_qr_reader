@@ -70,4 +70,15 @@ void main() {
       '?race_id=202636122702&type=b7&jiku=2',
     );
   });
+
+  test('shutuba URLs include race id', () {
+    expect(
+      NetkeibaUrls.jraShutubaUrl('202606050811'),
+      'https://race.netkeiba.com/race/shutuba.html?race_id=202606050811',
+    );
+    expect(
+      NetkeibaUrls.narShutubaUrl('202636122705'),
+      'https://nar.netkeiba.com/race/shutuba.html?race_id=202636122705',
+    );
+  });
 }

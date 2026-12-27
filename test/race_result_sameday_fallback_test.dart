@@ -26,6 +26,7 @@ void main() {
 
   const dummyDbHtml = '''
 <html><body>
+<title>レース情報 - netkeiba</title>
 <div class="data_intro">
 <dl class="racedata fc"><dd><h1></h1></dd></dl>
 <p class="smalltxt">1970年01月01日</p>
@@ -117,5 +118,79 @@ void main() {
     expect(result.payoutsFor('単勝').single.combinationKey, '5');
     expect(result.payoutsFor('単勝').single.payoutPer100Yen, 170);
     expect(result.horseNamesByNumber[5], 'テスト馬');
+  });
+
+  test('unconfirmed JRA race fills frames from shutuba', () async {
+    final shutuba =
+        File('test/fixtures/jra_shutuba_sample.html').readAsStringSync();
+    const unfinishedResult = '''
+<title>有馬記念 結果・払戻 | 2026年12月27日 中山11R</title>
+<h1 class="RaceName">有馬記念</h1>
+<div class="RaceData01">15:40発走</div>
+''';
+
+    HttpFetch.debugGet = (uri, {headers}) async {
+      final url = uri.toString();
+      final html = url.contains('shutuba.html')
+          ? shutuba
+          : url.contains('race.netkeiba.com')
+              ? unfinishedResult
+              : dummyDbHtml;
+      return http.Response.bytes(
+        utf8.encode(html),
+        200,
+        headers: {'content-type': 'text/html; charset=UTF-8'},
+      );
+    };
+    HttpFetch.debugPost = (uri, {headers, body}) async {
+      return http.Response('', 200);
+    };
+
+    final result = await RaceResultFetcher.fetch(
+      'https://db.netkeiba.com/race/202606050811',
+      forceRefresh: true,
+    );
+
+    expect(result.hasResults, isFalse);
+    expect(result.frameByHorseNumber[1], 1);
+    expect(result.frameByHorseNumber[2], 1);
+    expect(result.frameByHorseNumber[16], 8);
+    expect(result.horseNamesByNumber[1], 'クロワデュノール');
+    expect(result.fieldSize, 16);
+  });
+
+  test('unconfirmed NAR race fills frames from shutuba', () async {
+    final shutuba =
+        File('test/fixtures/nar_shutuba_sample.html').readAsStringSync();
+    const unfinishedResult = '''
+<title>B2 結果・払戻 | 2026年12月27日 水沢5R</title>
+<div class="RaceName">B2</div>
+<div class="RaceData01">13:00発走</div>
+''';
+
+    HttpFetch.debugGet = (uri, {headers}) async {
+      final url = uri.toString();
+      final html = url.contains('shutuba.html')
+          ? shutuba
+          : url.contains('nar.netkeiba.com')
+              ? unfinishedResult
+              : dummyDbHtml;
+      return http.Response.bytes(
+        utf8.encode(html),
+        200,
+        headers: {'content-type': 'text/html; charset=UTF-8'},
+      );
+    };
+
+    final result = await RaceResultFetcher.fetch(
+      'https://db.netkeiba.com/race/202636122705',
+      forceRefresh: true,
+    );
+
+    expect(result.hasResults, isFalse);
+    expect(result.frameByHorseNumber[7], 6);
+    expect(result.frameByHorseNumber[8], 7);
+    expect(result.refundedHorseNumbers, contains(7));
+    expect(result.fieldSize, 8);
   });
 }

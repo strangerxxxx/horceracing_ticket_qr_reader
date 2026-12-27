@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:horceracing_ticket_qr_reader/race_netkeiba_result_parser.dart';
 
@@ -193,5 +195,41 @@ void main() {
     expect(result.frameByHorseNumber[5], 5);
     expect(result.payoutsFor('単勝').single.payoutPer100Yen, 170);
     expect(result.payoutsFor('ワイド').map((e) => e.combinationKey), ['5-9', '4-5']);
+  });
+
+  test('parses JRA shutuba frames and horse numbers', () {
+    final html = File('test/fixtures/jra_shutuba_sample.html').readAsStringSync();
+    final table = RaceNetkeibaResultParser.parseShutubaTable(html);
+    expect(table.frameByHorseNumber[1], 1);
+    expect(table.frameByHorseNumber[2], 1);
+    expect(table.frameByHorseNumber[16], 8);
+    expect(table.horseNamesByNumber[1], 'クロワデュノール');
+    expect(table.refundedHorseNumbers, isEmpty);
+    expect(table.fieldSize, 16);
+  });
+
+  test('parses NAR shutuba frames and scratched horse', () {
+    final html = File('test/fixtures/nar_shutuba_sample.html').readAsStringSync();
+    final table = RaceNetkeibaResultParser.parseShutubaTable(html);
+    expect(table.frameByHorseNumber[1], 1);
+    expect(table.frameByHorseNumber[7], 6);
+    expect(table.frameByHorseNumber[8], 7);
+    expect(table.horseNamesByNumber[7], 'マルジェラ');
+    expect(table.refundedHorseNumbers, {7});
+    expect(table.fieldSize, 8);
+  });
+
+  test('shutuba note cancel button is not treated as a scratched horse', () {
+    const html = '''
+<tr class="HorseList" id="tr_1">
+<td class="Waku1">1</td>
+<td class="Umaban1">1</td>
+<td class="HorseInfo"><span class="HorseName"><a href="https://db.netkeiba.com/horse/1">テスト馬</a></span></td>
+<td><button class="NoteBtn01 Cancel_Btn01 DelHorseNote">削除</button></td>
+</tr>
+''';
+    final table = RaceNetkeibaResultParser.parseShutubaTable(html);
+    expect(table.frameByHorseNumber[1], 1);
+    expect(table.refundedHorseNumbers, isEmpty);
   });
 }

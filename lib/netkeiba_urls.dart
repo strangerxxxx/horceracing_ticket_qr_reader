@@ -10,6 +10,10 @@ class NetkeibaUrls {
       'https://race.netkeiba.com/race/result.html?race_id=';
   static const narResultBase =
       'https://nar.netkeiba.com/race/result.html?race_id=';
+  static const jraShutubaBase =
+      'https://race.netkeiba.com/race/shutuba.html?race_id=';
+  static const narShutubaBase =
+      'https://nar.netkeiba.com/race/shutuba.html?race_id=';
 
   /// `https://db.netkeiba.com/race/{id}` から race_id を取り出す。
   static String? raceIdFromDbUrl(String url) =>
@@ -32,6 +36,10 @@ class NetkeibaUrls {
   static String jraResultUrl(String raceId) => '$jraResultBase$raceId';
 
   static String narResultUrl(String raceId) => '$narResultBase$raceId';
+
+  static String jraShutubaUrl(String raceId) => '$jraShutubaBase$raceId';
+
+  static String narShutubaUrl(String raceId) => '$narShutubaBase$raceId';
 
   /// 中央競馬のオッズ JSON API。
   static String jraOddsApiUrl(String raceId, {required String type}) =>

@@ -87,6 +87,19 @@ void main() {
     expect(cached!.hasResults, isFalse);
   });
 
+  test('incomplete result without frames is not reused', () async {
+    final result = RaceResult(
+      url: 'https://db.netkeiba.com/race/202606050811',
+      payoutsByBetType: const {},
+      hasResults: false,
+      raceName: '有馬記念',
+      postTime: '15:40',
+      layoutRecognized: true,
+    );
+    await RaceResultCache.write(result.url, result);
+    expect(await RaceResultCache.read(result.url), isNull);
+  });
+
   test('corrupt cache is ignored', () async {
     final url = 'https://example.com/race';
     await RaceResultCache.write(url, sample(hasResults: true));

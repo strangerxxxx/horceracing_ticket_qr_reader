@@ -69,6 +69,8 @@ class RaceResultCache {
     // 発走時刻が無い結果は再取得する（地方ページ対応前のキャッシュを更新する）
     final post = result.postTime;
     if (post == null || post.isEmpty) return false;
+    // 未確定で枠番が無いキャッシュは、出馬表補完前の結果なので再取得する
+    if (!result.hasResults && result.frameByHorseNumber.isEmpty) return false;
     // 払戻確定済みのみ長期キャッシュ。未確定・レイアウト不明は短めに再取得。
     if (result.hasResults && result.layoutRecognized) return true;
     return DateTime.now().toUtc().difference(cachedAt.toUtc()) < incompleteTtl;

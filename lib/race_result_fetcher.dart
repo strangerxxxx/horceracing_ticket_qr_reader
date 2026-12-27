@@ -63,9 +63,7 @@ class RaceResultFetcher {
     try {
       dbResult = await _fetchNetkeibaDb(url);
       if (dbResult.hasResults) {
-        final enriched = await _enrichRefunds(dbResult, raceIdFromUrl: url);
-        await _cacheQuietly(url, enriched);
-        return enriched;
+        return await _finalize(dbResult, url);
       }
     } catch (e) {
       dbError = e;
@@ -77,9 +75,7 @@ class RaceResultFetcher {
       liveResult = await _fetchNetkeibaResultPage(url);
       if (liveResult != null && liveResult.hasResults) {
         final merged = _mergePreferringResults(dbResult, liveResult);
-        final enriched = await _enrichRefunds(merged, raceIdFromUrl: url);
-        await _cacheQuietly(url, enriched);
-        return enriched;
+        return await _finalize(merged, url);
       }
     } catch (_) {
       // 結果ページ失敗時は JRA 公式または DB 結果へ進む
@@ -98,9 +94,7 @@ class RaceResultFetcher {
             liveResult ?? dbResult,
             jraResult,
           );
-          final enriched = await _enrichRefunds(merged, raceIdFromUrl: url);
-          await _cacheQuietly(url, enriched);
-          return enriched;
+          return await _finalize(merged, url);
         }
       } catch (_) {
         // JRA 失敗時は DB / 結果ページ（または DB エラー）に戻す
@@ -109,9 +103,7 @@ class RaceResultFetcher {
 
     final fallback = _firstRecognized(liveResult, jraResult, dbResult);
     if (fallback != null) {
-      final enriched = await _enrichRefunds(fallback, raceIdFromUrl: url);
-      await _cacheQuietly(url, enriched);
-      return enriched;
+      return await _finalize(fallback, url);
     }
 
     if (dbError is HttpFetchException) throw dbError;
@@ -214,6 +206,78 @@ class RaceResultFetcher {
       layoutRecognized:
           fallback.layoutRecognized || primary.layoutRecognized,
     );
+  }
+
+  static Future<RaceResult> _finalize(RaceResult result, String url) async {
+    var enriched = await _enrichRefunds(result, raceIdFromUrl: url);
+    enriched = await _enrichShutuba(enriched, raceIdFromUrl: url);
+    await _cacheQuietly(url, enriched);
+    return enriched;
+  }
+
+  /// 結果未確定で枠番が無いとき、出馬表から枠・馬名・取消を補う
+  static Future<RaceResult> _enrichShutuba(
+    RaceResult result, {
+    required String raceIdFromUrl,
+  }) async {
+    if (result.frameByHorseNumber.isNotEmpty) return result;
+
+    final raceId = NetkeibaUrls.raceIdFromDbUrl(raceIdFromUrl);
+    if (raceId == null) return result;
+    final year = NetkeibaUrls.westernYearFromRaceId(raceId);
+    if (year == null) return result;
+
+    final String? shutubaUrl;
+    if (NetkeibaUrls.isJraRaceId(raceId) && year >= 2008) {
+      shutubaUrl = NetkeibaUrls.jraShutubaUrl(raceId);
+    } else if (!NetkeibaUrls.isJraRaceId(raceId) && year >= 2016) {
+      shutubaUrl = NetkeibaUrls.narShutubaUrl(raceId);
+    } else {
+      shutubaUrl = null;
+    }
+    if (shutubaUrl == null) return result;
+
+    try {
+      final response = await HttpFetch.get(Uri.parse(shutubaUrl));
+      if (response.statusCode != 200) return result;
+      final html = NetkeibaHtml.decode(response.bodyBytes);
+      final table = RaceNetkeibaResultParser.parseShutubaTable(html);
+      if (table.frameByHorseNumber.isEmpty &&
+          table.horseNamesByNumber.isEmpty) {
+        return result;
+      }
+
+      final meta = RaceNetkeibaResultParser.parseRaceMeta(html);
+      return result.copyWith(
+        horseNamesByNumber: {
+          ...result.horseNamesByNumber,
+          ...table.horseNamesByNumber,
+        },
+        frameByHorseNumber: {
+          ...result.frameByHorseNumber,
+          ...table.frameByHorseNumber,
+        },
+        refundedHorseNumbers: {
+          ...result.refundedHorseNumbers,
+          ...table.refundedHorseNumbers,
+        },
+        fieldSize: result.fieldSize ?? table.fieldSize,
+        raceName: (result.raceName != null && result.raceName!.isNotEmpty)
+            ? result.raceName
+            : meta.raceName,
+        raceDateLabel:
+            (result.raceDateLabel != null && result.raceDateLabel!.isNotEmpty)
+                ? result.raceDateLabel
+                : meta.raceDateLabel,
+        postTime: (result.postTime != null && result.postTime!.isNotEmpty)
+            ? result.postTime
+            : meta.postTime,
+        layoutRecognized: result.layoutRecognized ||
+            table.frameByHorseNumber.isNotEmpty,
+      );
+    } catch (_) {
+      return result;
+    }
   }
 
   /// race/nar.netkeiba から返還馬・発走時刻などを補完する
