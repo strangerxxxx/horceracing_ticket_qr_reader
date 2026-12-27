@@ -33,6 +33,27 @@ class NetkeibaUrls {
 
   static String narResultUrl(String raceId) => '$narResultBase$raceId';
 
+  /// 中央競馬のオッズ JSON API。
+  static String jraOddsApiUrl(String raceId, {required String type}) =>
+      'https://race.netkeiba.com/api/api_get_jra_odds.html'
+      '?race_id=$raceId&type=$type&action=init';
+
+  /// 地方競馬のオッズ HTML（券種別）。
+  static String narOddsFormUrl(
+    String raceId, {
+    required String type,
+    int? jiku,
+  }) {
+    final buffer = StringBuffer(
+      'https://nar.netkeiba.com/odds/odds_get_form.html'
+      '?race_id=$raceId&type=$type',
+    );
+    if (jiku != null) {
+      buffer.write('&jiku=$jiku');
+    }
+    return buffer.toString();
+  }
+
   /// 地方 race_id（`YYYY + 場 + MMDD + RR`）から開催日を取り出す。中央は null。
   static DateTime? calendarDateFromRaceId(String raceId) {
     if (raceId.length < 12 || isJraRaceId(raceId)) return null;

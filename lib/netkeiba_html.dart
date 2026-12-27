@@ -23,6 +23,7 @@ class NetkeibaHtml {
         text.contains('レース') ||
         text.contains('払戻') ||
         text.contains('単勝') ||
-        text.contains('競馬');
+        text.contains('競馬') ||
+        text.contains('オッズ');
   }
 }

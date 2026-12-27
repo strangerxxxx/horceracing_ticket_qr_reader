@@ -57,4 +57,17 @@ void main() {
       ],
     );
   });
+
+  test('odds URLs include race id and bet type', () {
+    expect(
+      NetkeibaUrls.jraOddsApiUrl('202606050811', type: '4'),
+      'https://race.netkeiba.com/api/api_get_jra_odds.html'
+      '?race_id=202606050811&type=4&action=init',
+    );
+    expect(
+      NetkeibaUrls.narOddsFormUrl('202636122702', type: 'b7', jiku: 2),
+      'https://nar.netkeiba.com/odds/odds_get_form.html'
+      '?race_id=202636122702&type=b7&jiku=2',
+    );
+  });
 }

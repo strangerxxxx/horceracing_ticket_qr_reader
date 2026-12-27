@@ -9,6 +9,9 @@ import 'hit_colors.dart';
 import 'http_fetch.dart';
 import 'local_race_url.dart';
 import 'netkeiba_urls.dart';
+import 'purchase_odds_view.dart';
+import 'race_odds.dart';
+import 'race_odds_fetcher.dart';
 import 'race_result.dart';
 import 'race_result_fetcher.dart';
 import 'scan_history_service.dart';
@@ -88,6 +91,9 @@ class _TicketResultViewState extends State<TicketResultView> {
   bool _resolvingUrl = false;
   String? _resolvedUrl;
   String? _urlResolveError;
+  RaceOdds? _raceOdds;
+  bool _oddsLoading = false;
+  String? _oddsError;
 
   /// 古い非同期結果を捨てるための世代番号
   int _loadGeneration = 0;
@@ -144,6 +150,9 @@ class _TicketResultViewState extends State<TicketResultView> {
       _urlResolveError = null;
       _loading = false;
       _resolvingUrl = false;
+      _raceOdds = null;
+      _oddsLoading = false;
+      _oddsError = null;
       _bootstrap();
     }
   }
@@ -154,7 +163,7 @@ class _TicketResultViewState extends State<TicketResultView> {
     final generation = ++_loadGeneration;
 
     if (ticket.resultUrl != null) {
-      await _loadRaceResult(generation: generation);
+      await _loadRaceAndOdds(generation: generation);
       return;
     }
 
@@ -229,7 +238,7 @@ class _TicketResultViewState extends State<TicketResultView> {
         }
       }
 
-      await _loadRaceResult(generation: generation);
+      await _loadRaceAndOdds(generation: generation);
     } on HttpFetchException catch (e) {
       if (!_isCurrentGeneration(generation)) return;
       setState(() {
@@ -247,6 +256,114 @@ class _TicketResultViewState extends State<TicketResultView> {
 
   bool _isCurrentGeneration(int generation) =>
       mounted && generation == _loadGeneration;
+
+  bool get _shouldShowCurrentOdds {
+    if (_effectiveUrl == null) return false;
+    if (_raceResult?.hasResults == true) return false;
+    if (data['結果取得済'] == true && _raceResult == null && _error == null) {
+      return false;
+    }
+    return true;
+  }
+
+  bool get _shouldFetchCurrentOdds {
+    if (_effectiveUrl == null) return false;
+    if (_raceResult?.hasResults == true) return false;
+    if (data['結果取得済'] == true) return false;
+    return true;
+  }
+
+  Future<void> _loadRaceAndOdds({
+    bool forceRefresh = false,
+    required int generation,
+  }) async {
+    // 結果確定前なら、結果取得と並行して現在オッズを取る
+    final oddsFuture = _shouldFetchCurrentOdds
+        ? _loadOdds(forceRefresh: forceRefresh, generation: generation)
+        : Future<void>.value();
+    await _loadRaceResult(
+      forceRefresh: forceRefresh,
+      generation: generation,
+    );
+    if (!_isCurrentGeneration(generation)) return;
+    if (_raceResult?.hasResults == true) {
+      if (mounted) {
+        setState(() {
+          _raceOdds = null;
+          _oddsLoading = false;
+          _oddsError = null;
+        });
+      }
+      return;
+    }
+    await oddsFuture;
+  }
+
+  Future<void> _loadOdds({
+    bool forceRefresh = false,
+    required int generation,
+  }) async {
+    final url = _effectiveUrl;
+    if (url == null || url.isEmpty) return;
+    if (_raceResult?.hasResults == true) return;
+
+    setState(() {
+      _oddsLoading = true;
+      _oddsError = null;
+    });
+
+    try {
+      final betTypes = <String>[];
+      final combinationsByBetType = <String, Set<String>>{};
+      for (final purchase in ticket.purchases) {
+        final betType = purchase.betType;
+        if (betType == null || betType.isEmpty) continue;
+        betTypes.add(betType);
+        final normalized = normalizeBetType(betType);
+        final keys = TicketPayoutChecker.expandCombinations(
+          ticketType: ticket.ticketType ?? '通常',
+          betType: normalized,
+          purchase: purchase.toMap(),
+          multi: ticket.multi == true,
+        );
+        combinationsByBetType
+            .putIfAbsent(normalized, () => <String>{})
+            .addAll(keys);
+      }
+
+      final odds = await RaceOddsFetcher.fetch(
+        raceUrl: url,
+        betTypes: betTypes,
+        combinationsByBetType: combinationsByBetType,
+        forceRefresh: forceRefresh,
+      );
+      if (!_isCurrentGeneration(generation)) return;
+      if (_raceResult?.hasResults == true) {
+        setState(() {
+          _oddsLoading = false;
+          _raceOdds = null;
+        });
+        return;
+      }
+      setState(() {
+        _raceOdds = odds;
+        _oddsLoading = false;
+        _oddsError = odds.isEmpty ? 'オッズを取得できませんでした' : null;
+      });
+    } on HttpFetchException catch (e) {
+      if (!_isCurrentGeneration(generation)) return;
+      setState(() {
+        _oddsLoading = false;
+        _oddsError = e.message;
+      });
+    } catch (_) {
+      if (!_isCurrentGeneration(generation)) return;
+      setState(() {
+        _oddsLoading = false;
+        _oddsError = 'オッズの取得に失敗しました';
+      });
+    }
+  }
 
   Future<void> _loadRaceResult({
     bool forceRefresh = false,
@@ -288,6 +405,11 @@ class _TicketResultViewState extends State<TicketResultView> {
         _raceResult = result;
         _checkResults = checks;
         _loading = false;
+        if (result.hasResults) {
+          _raceOdds = null;
+          _oddsLoading = false;
+          _oddsError = null;
+        }
       });
       await _persistRaceMeta(result, checks);
     } on HttpFetchException catch (e) {
@@ -484,7 +606,7 @@ class _TicketResultViewState extends State<TicketResultView> {
                               generation: generation,
                             );
                           } else {
-                            await _loadRaceResult(
+                            await _loadRaceAndOdds(
                               forceRefresh: true,
                               generation: generation,
                             );
@@ -889,7 +1011,7 @@ class _TicketResultViewState extends State<TicketResultView> {
               if (i > 0) const SizedBox(height: 12),
               _buildPurchaseItem(
                 context,
-                purchases[i].toMap(),
+                purchases[i],
                 i < _checkResults.length ? _checkResults[i] : null,
                 i < stake.purchases.length ? stake.purchases[i] : null,
               ),
@@ -911,12 +1033,11 @@ class _TicketResultViewState extends State<TicketResultView> {
 
   Widget _buildPurchaseItem(
     BuildContext context,
-    dynamic item,
+    PurchaseItem purchaseItem,
     PurchaseCheckResult? check,
     PurchaseStakeSummary? stake,
   ) {
-    if (item is! Map) return const SizedBox.shrink();
-
+    final item = purchaseItem.toMap();
     final rows = <Widget>[];
 
     void addField(String label, dynamic value) {
@@ -930,7 +1051,6 @@ class _TicketResultViewState extends State<TicketResultView> {
     final betType = item['式別']?.toString() ?? '';
     final ticketType = ticket.ticketType ?? '';
     final numberIsFrame = _isFrameBet(betType);
-    final purchaseItem = PurchaseItem.fromMap(Map<String, dynamic>.from(item));
     final horsesWidget = _buildPurchaseHorses(
       item,
       betType: betType,
@@ -967,6 +1087,10 @@ class _TicketResultViewState extends State<TicketResultView> {
       }
     }
 
+    if (_shouldShowCurrentOdds) {
+      rows.add(_buildPurchaseOdds(purchaseItem, betType));
+    }
+
     return Container(
       decoration: BoxDecoration(
         border: Border.all(
@@ -985,6 +1109,34 @@ class _TicketResultViewState extends State<TicketResultView> {
           ...rows,
         ],
       ),
+    );
+  }
+
+  Widget _buildPurchaseOdds(PurchaseItem purchase, String betType) {
+    if (_oddsLoading || (_raceOdds == null && _oddsError == null)) {
+      return const PurchaseOddsView(
+        summary: PurchaseOddsSummary(combinations: []),
+        betType: '',
+        loading: true,
+      );
+    }
+    if (_oddsError != null || _raceOdds == null) {
+      return PurchaseOddsView(
+        summary: const PurchaseOddsSummary(combinations: []),
+        betType: betType,
+        error: _oddsError ?? 'オッズを取得できませんでした',
+      );
+    }
+
+    final summary = summarizePurchaseOdds(
+      ticket: ticket,
+      purchase: purchase,
+      odds: _raceOdds!,
+    );
+    return PurchaseOddsView(
+      summary: summary,
+      betType: betType,
+      raceResult: _raceResult,
     );
   }
 
